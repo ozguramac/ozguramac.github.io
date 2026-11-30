@@ -49,6 +49,98 @@
         <article class="mb-20">
             <header class="mb-12">
                 <div class="flex items-center space-x-2 text-blue-600 font-semibold text-sm mb-3 uppercase tracking-wider">
+                    <span>Security &amp; Power Engineering</span>
+                    <span>•</span>
+                    <span>November 29, 2026</span>
+                </div>
+                <h2 class="text-4xl md:text-5xl font-bold text-gray-900 mb-6 leading-tight">
+                    Hardening the LAN AI Stack: Nginx HTTPS, Air-Gapped Docker Sandboxes &amp; Activity-Aware Suspend
+                </h2>
+                <p class="text-xl text-gray-600">
+                    Locking down Open WebUI behind TLS with zero elevated capabilities, enabling offline Python execution for Hermes agents, and engineering multi-signal idle auto-suspend.
+                </p>
+            </header>
+
+            <div class="prose prose-blue max-w-none text-gray-700 space-y-6">
+                <div class="bg-blue-50 border border-blue-100 rounded-lg p-6 mb-8 shadow-sm">
+                    <h4 class="font-bold text-blue-900 mb-2 font-mono">Status: Hardened &amp; Power-Managed 🔒⚡</h4>
+                    <p class="text-blue-800 text-sm">Following the initial multi-user rollout, the local AI node has been hardened end-to-end. Open WebUI (v0.13.5) now runs strictly on loopback behind an Nginx TLS reverse proxy, Hermes agents execute Python verification scripts inside air-gapped <code>--network=none</code> Docker containers, and a custom <code>systemd</code> idle watchdog coordinates VRAM eviction with automatic host suspend.</p>
+                </div>
+
+                <h3 class="text-2xl font-bold text-gray-900 mb-4">What We’ve Achieved</h3>
+                <ul class="list-disc pl-6 space-y-2 mb-8">
+                    <li><strong>Nginx HTTPS Reverse Proxy &amp; Loopback Isolation:</strong> Moved Open WebUI (upgraded to <code>v0.13.5</code>) off <code>LAN_IP:3000</code> and bound it exclusively to <code>127.0.0.1:8080</code> with zero Linux capabilities. Nginx now terminates TLS 1.2/1.3 on <code>LAN_IP:443</code> with an HTTP-to-HTTPS <code>301</code> redirect on port <code>80</code>, backed by a root-locked (<code>0600</code>) self-signed SAN certificate trusted across LAN client root stores, strict <code>CORS_ALLOW_ORIGIN</code> rules, and <code>Secure</code> session cookies.</li>
+                    <li><strong>Air-Gapped Docker Code Sandboxes:</strong> Switched Hermes Agent profiles (<code>hermes-profile@.service</code>) from chat/RAG-only to isolated Docker execution (<code>python:3.12-slim</code>, <code>docker_network: none</code>, 2 CPUs, 4 GB RAM cap, 300s persistent shell lifetime), enabling agents to write and verify Python calculations offline without risking the host filesystem or network.</li>
+                    <li><strong>Activity-Aware Idle Auto-Suspend:</strong> Built a 2-minute <code>systemd</code> timer (<code>lan-ai-idle-suspend.timer</code>) paired with Ollama’s 30-minute <code>OLLAMA_KEEP_ALIVE</code> window to suspend the workstation after 60 minutes of true inactivity—checking loaded VRAM models (<code>/api/ps</code>), GPU utilization (<code>&gt;5%</code>), core-scaled CPU load (<code>nproc * 0.40</code>), active SSH sessions, and desktop <code>loginctl</code> <code>IdleHint</code> state before sleeping.</li>
+                    <li><strong>Startup &amp; Memory Stability Tuning:</strong> Tuned Open WebUI’s cgroup memory envelope (<code>MemoryHigh=4G</code>, <code>MemoryMax=6G</code>), shortened <code>TimeoutStopSec=15</code>, and added <code>OMP_NUM_THREADS=2</code> alongside <code>HF_HUB_OFFLINE=1</code> to eliminate cold-start stalls and cgroup memory reclaim hangs during RAG embedding initialization.</li>
+                </ul>
+
+                <h3 class="text-2xl font-bold text-gray-900 mb-4">Hardened HTTPS &amp; Sandbox Request Flow</h3>
+                <div class="bg-gray-900 rounded-lg p-5 mb-8 terminal-shadow overflow-x-auto">
+                    <p class="text-gray-400 text-xs mb-2"># Zero-capability loopback frontend + air-gapped container execution</p>
+                    <code class="text-green-400 text-sm block whitespace-pre">LAN Browser (Trusted SAN Cert)
+  │  HTTP :80 (301) ──▶ HTTPS :443 (Nginx TLS 1.2/1.3, LAN_IP only)
+  ▼
+Open WebUI v0.13.5 (127.0.0.1:8080, user: openwebui-svc, zero capabilities)
+  ├──▶ Hermes Profile: alice (127.0.0.1:8642) ──┬──▶ Ollama (127.0.0.1:11434, Gemma 4)
+  └──▶ Hermes Profile: bob   (127.0.0.1:8643) ──┴──▶ Docker Sandbox (python:3.12-slim, --network=none)</code>
+                </div>
+
+                <h3 class="text-2xl font-bold text-gray-900 mb-4">Updated Technical Stack</h3>
+                <div class="overflow-x-auto mb-8">
+                    <table class="min-w-full text-left border-collapse border border-gray-200 shadow-sm rounded-lg overflow-hidden">
+                        <thead class="bg-gray-50">
+                            <tr>
+                                <th class="px-6 py-3 border-b border-gray-200 font-semibold text-gray-700">Layer</th>
+                                <th class="px-6 py-3 border-b border-gray-200 font-semibold text-gray-700">Specification</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-gray-200 bg-white">
+                            <tr>
+                                <td class="px-6 py-4 font-medium text-gray-900">TLS Edge Proxy</td>
+                                <td class="px-6 py-4">Nginx (<code>LAN_IP:443</code> HTTPS + <code>LAN_IP:80</code> 301 redirect, self-signed SAN cert)</td>
+                            </tr>
+                            <tr>
+                                <td class="px-6 py-4 font-medium text-gray-900">LAN Frontend</td>
+                                <td class="px-6 py-4">Open WebUI <code>v0.13.5</code> (<code>127.0.0.1:8080</code>, <code>MemoryMax=6G</code>, strict CORS)</td>
+                            </tr>
+                            <tr>
+                                <td class="px-6 py-4 font-medium text-gray-900">Agent Execution</td>
+                                <td class="px-6 py-4 text-blue-600">Hermes Agent + Air-Gapped Docker Sandbox (<code>python:3.12-slim</code>, <code>network=none</code>)</td>
+                            </tr>
+                            <tr>
+                                <td class="px-6 py-4 font-medium text-gray-900">Inference Backend</td>
+                                <td class="px-6 py-4">Ollama (<code>127.0.0.1:11434/v1</code>, <code>OLLAMA_KEEP_ALIVE=30m</code>, Flash Attention)</td>
+                            </tr>
+                            <tr>
+                                <td class="px-6 py-4 font-medium text-gray-900">Power Management</td>
+                                <td class="px-6 py-4"><code>lan-ai-idle-suspend.timer</code> (60m total idle) + <code>sleep.target</code> VRAM eviction</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <h3 class="text-2xl font-bold text-gray-900 mb-4">Lessons from Production Hardening</h3>
+                <ul class="list-disc pl-6 space-y-2 mb-8">
+                    <li><strong>Chrome’s Root Store Ignores <code>~/.pki/nssdb</code> on Linux:</strong> Modern Chrome builds manage user root authorities inside Chrome’s own Root Store rather than legacy NSS databases; importing <code>webui.crt</code> directly under <code>chrome://certificate-manager</code> (Local certificates &rarr; Trusted certificates) establishes immediate trust without browser warnings.</li>
+                    <li><strong>Scale CPU Load Watchdogs to Core Count:</strong> A fixed <code>0.60</code> load-average threshold represents just 15% utilization on a 4-core desktop and constantly resets idle timers during routine <code>apt</code> or <code>snapd</code> housekeeping—scaling to <code>nproc * 0.40</code> (<code>1.60</code>) and logging reset triggers to <code>journald</code> eliminates phantom wakefulness.</li>
+                    <li><strong>Coordinate <code>logind</code> <code>IdleHint</code> with Screen Blanking:</strong> Disabling GNOME’s built-in suspend prevents premature sleep during long inference runs, while keeping a 5-minute <code>idle-delay</code> ensures <code>systemd-logind</code> flips <code>IdleHint=yes</code> once you step away—even without locking the screen.</li>
+                </ul>
+
+                <div class="bg-purple-50 border-l-4 border-purple-500 p-5 rounded-r-lg shadow-sm mb-8">
+                    <h4 class="text-xl font-bold text-purple-900 mb-2">Moving Forward: Self-Contained &amp; Energy-Efficient</h4>
+                    <p class="text-purple-800">
+                        With TLS termination, offline container sandboxing, and activity-aware suspend codified into the idempotent deployment script, the workstation delivers full multi-user agentic capability on demand while drawing near-zero power whenever the household is idle.
+                    </p>
+                </div>
+            </div>
+            
+            <hr class="my-16 border-gray-200">
+        </article>
+
+        <article class="mb-20">
+            <header class="mb-12">
+                <div class="flex items-center space-x-2 text-blue-600 font-semibold text-sm mb-3 uppercase tracking-wider">
                     <span>Local AI Infrastructure</span>
                     <span>•</span>
                     <span>November 2026</span>
